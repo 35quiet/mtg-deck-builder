@@ -60,7 +60,7 @@ def has_image(c):
     return bool(u) and c.get("image_status") not in ("missing", "placeholder")
 
 
-def row(c, best, jname):
+def row(c, best, jname, jaimg):
     faces = c.get("card_faces") or []
     colors = c.get("colors")
     if colors is None:
@@ -73,7 +73,12 @@ def row(c, best, jname):
             "".join(x for x in "WUBRG" if x in colors), front.strip(), best["id"],
             sum(1 << i for i, k in enumerate(FORMATS) if leg.get(k) in ("legal", "restricted")),
             int(c.get("edhrec_rank") or 999999),
-            1 if ("Basic" in front or "deck can have any number" in text) else 0]
+            1 if ("Basic" in front or "deck can have any number" in text) else 0,
+            c.get("mana_cost") or " // ".join(f.get("mana_cost", "") for f in faces if f.get("mana_cost")),
+            best.get("set", ""),
+            jaimg["id"] if jaimg and jaimg["id"] != best["id"] else "",
+            tl,
+            "".join(x for x in "WUBRG" if x in (c.get("color_identity") or []))]
 
 
 def build(oracle, everything):
@@ -84,7 +89,7 @@ def build(oracle, everything):
         if c.get("set_type") in ("token", "memorabilia"):
             continue
         base[oracle_id(c)] = c
-    best, jname = {}, {}
+    best, jname, jabest = {}, {}, {}
     for c in everything:
         oid, lang = oracle_id(c), c.get("lang")
         if oid not in base or lang not in ("ja", "en") or c.get("digital"):
@@ -97,13 +102,15 @@ def build(oracle, everything):
             continue
         # 順位: 高画質の日本語版 > 高画質の英語版 > 低画質の日本語版 > 低画質の英語版
         q = quality(c)
+        if lang == "ja" and (oid not in jabest or q > quality(jabest[oid])):
+            jabest[oid] = c
         key = (q[0], lang == "ja") + q[1:]
         if oid not in best or key > best[oid][0]:
             best[oid] = (key, c, lang)
     out, ja = [], 0
     for oid, c in base.items():
         if oid in best:
-            out.append(row(c, best[oid][1], jname.get(oid)))
+            out.append(row(c, best[oid][1], jname.get(oid), jabest.get(oid)))
             ja += best[oid][2] == "ja"
     out.sort(key=lambda r: (r[8], r[2]))
     return out, ja

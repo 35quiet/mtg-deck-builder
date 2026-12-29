@@ -1,5 +1,5 @@
 // PC版の「画像をPCに保存する」にあたる部分: 一度見たカード画像と一覧をこの端末に残す
-const APP = 'app-v2', IMG = 'img-v1';
+const APP = 'app-v3', IMG = 'img-v1';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
@@ -17,12 +17,12 @@ self.addEventListener('fetch', (e) => {
       } catch (err) { return fetch(e.request); }
     }));
   } else if (url.origin === location.origin) {
-    // アプリと一覧: 端末の分をすぐ使い、裏で新しい分を取っておく
+    // カード一覧は端末の分をすぐ使い、裏で新しい分を取る。アプリ本体は新しい分を先に取り、電波がなければ端末の分
     e.respondWith(caches.open(APP).then(async (c) => {
       const hit = await c.match(e.request);
-      const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
-      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
-      return net;
+      const net = fetch(e.request, url.pathname.endsWith('cards.json') ? {} : { cache: 'no-cache' }).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
+      if (hit && url.pathname.endsWith('cards.json')) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net.catch((err) => { if (hit) return hit; throw err; });
     }));
   }
 });
